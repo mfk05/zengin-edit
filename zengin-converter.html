@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>全銀データ作成 - 総合振込</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Noto Sans JP', sans-serif; background: #f5f7fa; min-height: 100vh; color: #333; line-height: 1.6; }
+        .container { max-width: 1400px; margin: 0 auto; background: white; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08); }
+        .header { background: linear-gradient(135deg, #2F9839 0%, #3FA347 100%); color: white; padding: 30px; text-align: center; }
+        .header h1 { font-size: 24px; margin-bottom: 10px; letter-spacing: 0.05em; }
+        .header p { font-size: 14px; }
+        .navigation { padding: 15px 30px; border-bottom: 3px solid #e2e8f0; }
+        .navigation a { color: #2F9839; text-decoration: none; font-weight: 500; font-size: 14px; margin-right: 20px; }
+        .navigation a:hover { color: #257A2E; text-decoration: underline; }
+        .section { padding: 24px 30px; border-bottom: 1px solid #e2e8f0; }
+        .section h2 { font-size: 17px; margin-bottom: 6px; color: #2d3748; }
+        .note { font-size: 13px; color: #4a5568; margin-bottom: 14px; }
+        .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin-top: 14px; }
+        .fields label { font-size: 13px; color: #4a5568; }
+        input, select, textarea { width: 100%; padding: 8px; border: 1px solid #ced4da; border-radius: 4px; font-size: 14px; font-family: inherit; background: white; }
+        input:focus, select:focus, textarea:focus { outline: 2px solid #2F9839; outline-offset: 0; }
+        textarea { min-height: 170px; white-space: pre; overflow-x: auto; }
+        .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+        .actions select { width: auto; }
+        button { padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-weight: 500; font-size: 14px; font-family: inherit; }
+        button:disabled { opacity: 0.45; cursor: not-allowed; }
+        .btn-primary { background: #2F9839; color: white; }
+        .btn-primary:hover:enabled { background: #257A2E; }
+        .btn-secondary { background: #e2e8f0; color: #2d3748; }
+        .btn-warning { background: #ed8936; color: white; }
+        .validation-item { padding: 10px; margin-bottom: 8px; border-radius: 4px; font-size: 13px; overflow-wrap: anywhere; }
+        .validation-item.error { background: #fff5f5; border-left: 3px solid #f56565; color: #c53030; }
+        .validation-item.warning { background: #fffdf7; border-left: 3px solid #ed8936; color: #9c4221; }
+        .validation-item.success { background: #f0fff4; border-left: 3px solid #48bb78; color: #22543d; }
+        .total { font-size: 18px; font-weight: 700; margin: 12px 0; }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th, td { padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: left; white-space: nowrap; }
+        th { background: #f7fafc; }
+        .number { text-align: right; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>全銀データ作成</h1>
+            <p>振込先の一覧（Excel・CSV）から総合振込の全銀データを作成</p>
+        </div>
+        <div class="navigation">
+            <a href="index.html">← エディタに戻る</a>
+            <a href="zengin-diff-checker.html">差分チェッカーへ →</a>
+        </div>
+        
+        <div class="section">
+            <h2>1. 依頼人（振込元）</h2>
+            <p class="note">以前の全銀ファイルを選ぶと、振込指定日以外を自動で入力します。データは外部に送信されません。</p>
+            <input type="file" id="headerFile" aria-label="以前の全銀ファイル">
+            <div class="fields">
+                <label>依頼人コード（10桁）<input id="companyCode" inputmode="numeric"></label>
+                <label>依頼人名（カナ）<input id="companyName"></label>
+                <label>振込指定日<input id="transferDate" type="date"></label>
+                <label>銀行コード（4桁）<input id="bankCode" inputmode="numeric"></label>
+                <label>銀行名（カナ・省略可）<input id="bankName"></label>
+                <label>支店コード（3桁）<input id="branchCode" inputmode="numeric"></label>
+                <label>支店名（カナ・省略可）<input id="branchName"></label>
+                <label>預金種目
+                    <select id="depositType">
+                        <option value="1">普通</option>
+                        <option value="2">当座</option>
+                        <option value="9">その他</option>
+                    </select>
+                </label>
+                <label>口座番号（7桁）<input id="accountNumber" inputmode="numeric"></label>
+            </div>
+        </div>
+        
+        <div class="section">
+            <h2>2. 振込先の一覧</h2>
+            <p class="note">
+                Excelの表を見出しごとコピーして貼り付けるか、CSVファイルを選んでください。列の順番は自由です。<br>
+                必須の列：銀行コード、支店コード、口座番号、受取人名、金額　／　省略できる列：銀行名、支店名、預金種目、顧客コード1、顧客コード2
+            </p>
+            <textarea id="listText" aria-label="振込先の一覧" placeholder="銀行コード&#9;支店コード&#9;預金種目&#9;口座番号&#9;受取人名&#9;金額"></textarea>
+            <div class="actions">
+                <input type="file" id="listFile" accept=".csv,.tsv,.txt" aria-label="CSVファイル" style="width: auto;">
+                <button type="button" class="btn-secondary" id="templateButton">ひな形CSV</button>
+                <button type="button" class="btn-primary" id="convertButton">変換する</button>
+            </div>
+        </div>
+        
+        <div class="section" id="resultSection" hidden>
+            <h2>3. 確認とダウンロード</h2>
+            <div id="messages" aria-live="polite"></div>
+            <p class="total" id="total"></p>
+            <div class="table-wrap">
+                <table>
+                    <thead><tr><th>No.</th><th>銀行</th><th>支店</th><th>種目</th><th>口座番号</th><th>受取人名</th><th class="number">金額</th></tr></thead>
+                    <tbody id="previewBody"></tbody>
+                </table>
+            </div>
+            <div class="actions">
+                <label>改行 <select id="lineBreak"><option value="crlf">あり</option><option value="none">なし</option></select></label>
+                <button type="button" class="btn-primary" id="downloadButton">全銀データをダウンロード</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="zengin-file.js"></script>
+    <script>
+        const $ = id => document.getElementById(id);
+        const depositTypes = { '1': '普通', '2': '当座', '4': '貯蓄', '9': 'その他' };
+        
+        // 一覧の列。aliasesは見出しとして認識する名前（先にあるものを優先）
+        const columns = [
+            { key: 'bankCode', label: '銀行コード', required: true, aliases: ['銀行コード', '金融機関コード', '銀行番号'] },
+            { key: 'bankName', label: '銀行名', aliases: ['銀行名カナ', '銀行名', '金融機関名'] },
+            { key: 'branchCode', label: '支店コード', required: true, aliases: ['支店コード', '支店番号', '店番'] },
+            { key: 'branchName', label: '支店名', aliases: ['支店名カナ', '支店名'] },
+            { key: 'depositType', label: '預金種目', aliases: ['預金種目', '預金種別', '口座種別', '種別', '科目'] },
+            { key: 'accountNumber', label: '口座番号', required: true, aliases: ['口座番号'] },
+            { key: 'recipientName', label: '受取人名', required: true, aliases: ['受取人名カナ', '口座名義カナ', '名称カナ', 'カナ', '受取人名', '受取人', '口座名義', '名義', '振込先名', '名称'] },
+            { key: 'amount', label: '金額', required: true, aliases: ['振込金額', '金額', '支払金額'] },
+            { key: 'customerCode1', label: '顧客コード1', aliases: ['顧客コード1', '顧客コード'] },
+            { key: 'customerCode2', label: '顧客コード2', aliases: ['顧客コード2'] }
+        ];
+        
+        let result = null; // { header, records, errors, warnings }
+        
+        // 全角カナ→半角カナの対応表（小さい文字は大きい文字にする）
+        const kanaMap = new Map();
+        for (let code = 0xFF66; code <= 0xFF9D; code++) {
+            const half = String.fromCharCode(code);
+            kanaMap.set(half.normalize('NFKC'), half);
+        }
+        [['ァ', 'ｱ'], ['ィ', 'ｲ'], ['ゥ', 'ｳ'], ['ェ', 'ｴ'], ['ォ', 'ｵ'], ['ャ', 'ﾔ'], ['ュ', 'ﾕ'], ['ョ', 'ﾖ'], ['ッ', 'ﾂ'],
+            ['ヮ', 'ﾜ'], ['ヵ', 'ｶ'], ['ヶ', 'ｹ'], ['\u3099', 'ﾞ'], ['\u309A', 'ﾟ'], ['゛', 'ﾞ'], ['゜', 'ﾟ'],
+            ['ー', '-'], ['‐', '-'], ['−', '-'], ['–', '-'], ['—', '-'], ['―', '-'], ['・', '.'], ['。', '.'], ['、', ',']
+        ].forEach(([full, half]) => kanaMap.set(full, half));
+        
+        // 名称を全銀で使える半角文字に変換する。変換できない文字はinvalidで返す
+        function toBankKana(text) {
+            const converted = Array.from(text.trim()
+                .normalize('NFKC')
+                .replace(/^(株式会社|\(株\))\s*/, 'カ)').replace(/\s*(株式会社|\(株\))$/, '(カ')
+                .replace(/^(有限会社|\(有\))\s*/, 'ユ)').replace(/\s*(有限会社|\(有\))$/, '(ユ')
+                .replace(/^(合同会社|\(同\))\s*/, 'ド)').replace(/\s*(合同会社|\(同\))$/, '(ド')
+                .replace(/[ぁ-ゖ]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60))
+                .toUpperCase().replace(/\s+/g, ' ')
+                // 濁点・半濁点を別の文字に分ける
+                .normalize('NFD'), c => kanaMap.get(c) || c).join('');
+            return { value: converted, invalid: [...new Set(converted.replace(/[0-9A-Zｦ-ﾟ ()\-\/.,¥\\｢｣]/g, ''))].join('') };
+        }
+        
+        // 桁数の決まった番号を整える（Excelで消えた先頭の0を補う）。不正ならnull
+        function toCode(text, length) {
+            const digits = text.normalize('NFKC').replace(/[\s\-]/g, '');
+            return new RegExp(`^\\d{1,${length}}$`).test(digits) ? digits.padStart(length, '0') : null;
+        }
+        
+        function toDepositType(text) {
+            const value = text.normalize('NFKC').trim().replace(/(預金|口座)$/, '');
+            return { '1': '1', '普通': '1', '普': '1', '2': '2', '当座': '2', '当': '2', '4': '4', '貯蓄': '4', '9': '9', 'その他': '9' }[value] || null;
+        }
+        
+        // CSV・TSVを行と列に分ける（引用符内の区切り・改行に対応）
+        function parseTable(text) {
+            const delimiter = text.split(/\r?\n/, 1)[0].includes('\t') ? '\t' : ',';
+            const rows = [];
+            let row = [], cell = '', quoted = false;
+            const endCell = () => { row.push(cell.trim()); cell = ''; };
+            const endRow = () => { endCell(); rows.push(row); row = []; };
+            
+            for (let i = 0; i < text.length; i++) {
+                const c = text[i];
+                if (quoted) {
+                    if (c !== '"') cell += c;
+                    else if (text[i + 1] === '"') { cell += '"'; i++; }
+                    else quoted = false;
+                } else if (c === '"' && cell === '') quoted = true;
+                else if (c === delimiter) endCell();
+                else if (c === '\n') endRow();
+                else if (c !== '\r') cell += c;
+            }
+            endRow();
+            return { rows, unclosedQuote: quoted };
+        }
+        
+        // 見出し行から列の位置を決める
+        function findColumns(headerRow) {
+            const names = headerRow.map(name => name.normalize('NFKC').replace(/[\s()]/g, ''));
+            const positions = {};
+            columns.forEach(({ key, aliases }) => {
+                const alias = aliases.map(name => name.normalize('NFKC')).find(name => names.includes(name));
+                if (alias) positions[key] = names.indexOf(alias);
+            });
+            const used = Object.values(positions);
+            const unused = headerRow.filter((name, index) => name && !used.includes(index));
+            return { positions, unused };
+        }
+        
+        // 依頼人の入力からヘッダーを作る
+        function buildHeader(errors, warnings) {
+            const code = (id, label, length) => {
+                const value = toCode($(id).value, length);
+                if (value === null) errors.push(`依頼人: ${label}を${length}桁以内の数字で入力してください`);
+                return value || '';
+            };
+            const header = {
+                dataType: '1', typeCode: '21', codeType: '0',
+                companyCode: code('companyCode', '依頼人コード', 10),
+                companyName: toName($('companyName').value, 40, '依頼人: 依頼人名', errors),
+                transferDate: '',
+                bankCode: code('bankCode', '銀行コード', 4),
+                bankName: toOptionalName($('bankName').value, 15, '依頼人: 銀行名', warnings),
+                branchCode: code('branchCode', '支店コード', 3),
+                branchName: toOptionalName($('branchName').value, 15, '依頼人: 支店名', warnings),
+                depositType: $('depositType').value,
+                accountNumber: code('accountNumber', '口座番号', 7)
+            };
+            
+            const date = $('transferDate').value;
+            if (!date) {
+                errors.push('依頼人: 振込指定日を入力してください');
+            } else {
+                const [year, month, day] = date.split('-').map(Number);
+                const target = new Date(year, month - 1, day);
+                header.transferDate = date.slice(-5).replace('-', '');
+                if ([0, 6].includes(target.getDay())) warnings.push('振込指定日が土日です');
+                if (target < new Date().setHours(0, 0, 0, 0)) warnings.push('振込指定日が過去の日付です');
+            }
+            return header;
+        }
+        
+        function toName(text, length, label, errors) {
+            const { value, invalid } = toBankKana(text);
+            if (!value) errors.push(`${label}を入力してください`);
+            else if (invalid) errors.push(`${label}「${text}」に使用できない文字「${invalid}」があります。カナで入力してください`);
+            else if (value.length > length) errors.push(`${label}「${value}」が${length}文字を超えています（濁点も1文字と数えます）`);
+            return value;
+        }
+        
+        // 銀行名・支店名は省略できる項目のため、使えない場合は空欄にして知らせる
+        function toOptionalName(text, length, label, warnings) {
+            const { value, invalid } = toBankKana(text);
+            if (!invalid && value.length <= length) return value;
+            warnings.push(`${label}「${text}」は${invalid ? 'カナではない' : `${length}文字を超える`}ため空欄にします`);
+            return '';
+        }
+        
+        // 一覧から振込明細を作る
+        function buildRecords(text, errors, warnings) {
+            const { rows, unclosedQuote } = parseTable(text);
+            const first = rows.findIndex(row => row.some(cell => cell));
+            if (first < 0) {
+                errors.push('振込先の一覧を入力してください');
+                return [];
+            }
+            if (unclosedQuote) errors.push('一覧の引用符（"）が閉じられていません');
+            
+            const { positions, unused } = findColumns(rows[first]);
+            const missing = columns.filter(({ key, required }) => required && positions[key] === undefined);
+            if (missing.length > 0) {
+                errors.push(`1行目の見出しに必要な列がありません: ${missing.map(({ label }) => label).join('、')}`);
+                return [];
+            }
+            if (unused.length > 0) warnings.push(`使用しない列: ${unused.join('、')}`);
+            if (positions.depositType === undefined) warnings.push('預金種目の列がないため、すべて「普通」にします');
+            
+            const records = [];
+            rows.slice(first + 1).forEach((row, index) => {
+                if (!row.some(cell => cell)) return;
+                const label = `一覧の${first + index + 2}行目`;
+                const cell = key => positions[key] === undefined ? '' : row[positions[key]] || '';
+                const code = (key, name, length) => {
+                    const value = toCode(cell(key), length);
+                    if (value === null) errors.push(`${label}: ${name}「${cell(key)}」を${length}桁以内の数字にしてください`);
+                    return value || '';
+                };
+                const customerCode = (key, name) => {
+                    const value = cell(key).normalize('NFKC').toUpperCase();
+                    if (!/^[0-9A-Z]{0,10}$/.test(value)) errors.push(`${label}: ${name}「${cell(key)}」を10桁以内の英数字にしてください`);
+                    return value.padStart(10, '0');
+                };
+                
+                let depositType = '1';
+                if (cell('depositType')) {
+                    depositType = toDepositType(cell('depositType'));
+                    if (!depositType) errors.push(`${label}: 預金種目「${cell('depositType')}」が不正です`);
+                } else if (positions.depositType !== undefined) {
+                    warnings.push(`${label}: 預金種目が空欄のため「普通」にします`);
+                }
+                
+                const amount = normalizeAmount(cell('amount'));
+                if (amount === null || parseInt(amount, 10) === 0) {
+                    errors.push(`${label}: 金額「${cell('amount')}」を1円以上、10桁以内の数字にしてください`);
+                }
+                
+                records.push({
+                    dataType: '2',
+                    bankCode: code('bankCode', '銀行コード', 4),
+                    bankName: toOptionalName(cell('bankName'), 15, `${label}: 銀行名`, warnings),
+                    branchCode: code('branchCode', '支店コード', 3),
+                    branchName: toOptionalName(cell('branchName'), 15, `${label}: 支店名`, warnings),
+                    clearingHouseCode: '0000',
+                    depositType: depositType || '',
+                    accountNumber: code('accountNumber', '口座番号', 7),
+                    recipientName: toName(cell('recipientName'), 30, `${label}: 受取人名`, errors),
+                    amount: amount || '',
+                    newCode: '0',
+                    customerCode1: customerCode('customerCode1', '顧客コード1'),
+                    customerCode2: customerCode('customerCode2', '顧客コード2'),
+                    transferType: '7',
+                    ediFlag: ' '
+                });
+            });
+            if (records.length === 0) errors.push('振込先が1件もありません');
+            return records;
+        }
+        
+        function convert() {
+            const errors = [], warnings = [];
+            const header = buildHeader(errors, warnings);
+            const records = buildRecords($('listText').value, errors, warnings);
+            result = { header, records, errors, warnings };
+            showResult();
+            $('resultSection').scrollIntoView({ behavior: 'smooth' });
+        }
+        
+        function showResult() {
+            const { records, errors, warnings } = result;
+            const messages = $('messages');
+            messages.innerHTML = '';
+            const addMessage = (type, text) => {
+                const item = document.createElement('div');
+                item.className = `validation-item ${type}`;
+                item.textContent = text;
+                messages.appendChild(item);
+            };
+            errors.forEach(error => addMessage('error', `エラー: ${error}`));
+            if (errors.length === 0) {
+                appendDuplicateItems(messages, records, merged => {
+                    result.records = merged;
+                    showResult();
+                });
+                addMessage('success', '変換できました。内容を確認してからダウンロードしてください。');
+            }
+            warnings.forEach(warning => addMessage('warning', `警告: ${warning}`));
+            
+            const total = records.reduce((sum, record) => sum + (parseInt(record.amount, 10) || 0), 0);
+            $('total').textContent = errors.length > 0
+                ? 'エラーを直して、もう一度「変換する」を押してください'
+                : `${records.length}件　合計 ¥${total.toLocaleString()}`;
+            
+            const body = $('previewBody');
+            body.innerHTML = '';
+            records.forEach((record, index) => {
+                const row = body.insertRow();
+                [index + 1, `${record.bankCode} ${record.bankName}`, `${record.branchCode} ${record.branchName}`,
+                    depositTypes[record.depositType] || '', record.accountNumber, record.recipientName, formatAmount(record.amount)
+                ].forEach(value => { row.insertCell().textContent = value; });
+                row.lastChild.className = 'number';
+            });
+            $('downloadButton').disabled = errors.length > 0;
+            $('resultSection').hidden = false;
+        }
+        
+        // 入力を変えたら、古い変換結果をダウンロードできないようにする
+        function clearResult() {
+            result = null;
+            $('resultSection').hidden = true;
+        }
+        
+        function save(content, filename, type) {
+            const url = URL.createObjectURL(new Blob([content], { type }));
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+        
+        function download() {
+            const { header, records } = result;
+            const total = records.reduce((sum, record) => sum + parseInt(record.amount, 10), 0);
+            const lines = [
+                formatHeaderRecord(header),
+                ...records.map(formatDataRecord),
+                formatTrailerRecord({ dataType: '8', totalCount: String(records.length), totalAmount: String(total) }),
+                '9' + ' '.repeat(ZENGIN_RECORD_LENGTH - 1)
+            ];
+            const error = getZenginLoadError(lines) ||
+                (lines.some(line => line.length !== ZENGIN_RECORD_LENGTH) ? 'レコードの長さが120バイトになりません' : null);
+            if (error) {
+                alert(`ダウンロードできません: ${error}`);
+                return;
+            }
+            const lineBreak = $('lineBreak').value === 'crlf' ? '\r\n' : '';
+            save(encodeShiftJIS(lines.map(line => line + lineBreak).join('')), `zengin_${header.transferDate}.txt`, 'text/plain;charset=Shift_JIS');
+        }
+        
+        // 以前の全銀ファイルから依頼人を読み込む
+        $('headerFile').addEventListener('change', async e => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const { records, hasLineBreaks } = readZenginRecords(await file.arrayBuffer());
+            const header = parseHeaderRecord(records.find(record => record.charAt(0) === '1') || '');
+            const error = getZenginLoadError(records) ||
+                (header.typeCode !== '21' ? '総合振込（種別コード21）のファイルではありません。' : null);
+            e.target.value = '';
+            if (error) {
+                alert(`${file.name}: ${error}`);
+                return;
+            }
+            ['companyCode', 'companyName', 'bankCode', 'bankName', 'branchCode', 'branchName', 'depositType', 'accountNumber'].forEach(id => {
+                $(id).value = header[id].trim();
+            });
+            if (!$('depositType').value) $('depositType').value = '1';
+            $('lineBreak').value = hasLineBreaks ? 'crlf' : 'none';
+            clearResult();
+        });
+        
+        $('listFile').addEventListener('change', async e => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const bytes = new Uint8Array(await file.arrayBuffer());
+            const text = decodeUnicode(bytes);
+            $('listText').value = text === null ? new TextDecoder('shift-jis').decode(bytes) : text;
+            e.target.value = '';
+            clearResult();
+        });
+        
+        $('templateButton').addEventListener('click', () => {
+            save('\uFEFF' + columns.map(({ label }) => label).join(',') + '\r\n', 'furikomi_template.csv', 'text/csv;charset=utf-8');
+        });
+        $('convertButton').addEventListener('click', convert);
+        $('downloadButton').addEventListener('click', download);
+        document.querySelectorAll('.fields input, .fields select, #listText').forEach(element => {
+            element.addEventListener('input', clearResult);
+        });
+    </script>
+</body>
+</html>
