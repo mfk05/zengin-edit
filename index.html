@@ -269,6 +269,11 @@
             box-shadow: 0 0 0 3px rgba(47, 152, 57, 0.1);
         }
         
+        td input.amount-input {
+            text-align: right;
+            min-width: 130px;
+        }
+        
         td input.error {
             border-color: #f56565;
             background: #fff5f5;
@@ -771,7 +776,7 @@
                 </td>
                 <td><input type="text" maxlength="7" value="${record.accountNumber}" onchange="updateRecord(${index}, 'accountNumber', this.value)" pattern="[0-9]{1,7}"></td>
                 <td><input type="text" maxlength="30" value="${record.recipientName}" onchange="updateRecord(${index}, 'recipientName', this.value)"></td>
-                <td><input type="text" maxlength="10" value="${record.amount}" onchange="updateRecord(${index}, 'amount', this.value)" pattern="[0-9]{1,10}"></td>
+                <td><input type="text" class="amount-input" inputmode="numeric" maxlength="20" value="${formatAmount(record.amount)}" onfocus="startAmountEdit(${index}, this)" onchange="commitAmount(${index}, this)" onblur="commitAmount(${index}, this)"></td>
                 <td><input type="text" maxlength="10" value="${record.customerCode1}" onchange="updateRecord(${index}, 'customerCode1', this.value)"></td>
                 <td><input type="text" maxlength="10" value="${record.customerCode2}" onchange="updateRecord(${index}, 'customerCode2', this.value)"></td>
                 <td class="row-actions">
@@ -786,6 +791,41 @@
         function updateRecord(index, field, value) {
             zenginData.records[index][field] = value;
             updateSummary();
+        }
+
+        // 金額の先頭の0を除く（数字以外を含む場合はそのまま返す）
+        function stripAmount(amount) {
+            return /^\d+$/.test(amount) ? amount.replace(/^0+(?=\d)/, '') : amount;
+        }
+
+        // 金額の表示形式（カンマ区切り）
+        function formatAmount(amount) {
+            return stripAmount(amount).replace(/^\d+$/, digits => digits.replace(/\B(?=(\d{3})+$)/g, ','));
+        }
+
+        // 金額の入力開始：カンマを外して全選択する
+        function startAmountEdit(index, input) {
+            input.value = stripAmount(zenginData.records[index].amount);
+            input.select();
+        }
+
+        // 金額の入力確定：全角数字・カンマ・円記号を整えて10桁の0埋めで保持する
+        function commitAmount(index, input) {
+            const record = zenginData.records[index];
+            // 行の削除時など、対象のレコードがなければ何もしない
+            if (!record) return;
+            
+            const entered = input.value;
+            if (entered !== stripAmount(record.amount) && entered !== formatAmount(record.amount)) {
+                const digits = stripAmount(entered.normalize('NFKC').replace(/[,、\s¥\\円]/g, ''));
+                if (!/^\d{1,10}$/.test(digits)) {
+                    input.value = formatAmount(record.amount);
+                    alert(`振込金額「${entered}」は入力できません。10桁以内の数字で入力してください。`);
+                    return;
+                }
+                updateRecord(index, 'amount', digits.padStart(10, '0'));
+            }
+            input.value = formatAmount(record.amount);
         }
 
         // レコード追加
