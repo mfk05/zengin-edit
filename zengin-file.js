@@ -63,13 +63,37 @@ function decodeUnicode(bytes) {
     return null;
 }
 
-// 読み込み結果の確認。問題があればメッセージ、なければnullを返す
-function getZenginLoadError(data) {
-    if (!data.header) {
+// 読み込んだレコードの確認。問題があればメッセージ、なければnullを返す
+function getZenginLoadError(records) {
+    const headerCount = records.filter(record => record.charAt(0) === '1').length;
+    if (headerCount === 0) {
         return 'ヘッダーレコードが見つかりません。全銀データファイルか確認してください。';
     }
-    if (data.records.length === 0) {
+    if (headerCount > 1) {
+        return `ヘッダーレコードが${headerCount}件あります。複数の依頼人・振込指定日をまとめたファイルには対応していません。ヘッダーごとにファイルを分けてください。`;
+    }
+    
+    const fullWidthError = getFullWidthError(records);
+    if (fullWidthError) return fullWidthError;
+    
+    if (!records.some(record => record.charAt(0) === '2')) {
         return '振込明細（データレコード）が見つかりません。1レコード120バイトの全銀データか確認してください。';
+    }
+    return null;
+}
+
+// 全角文字など1バイトで表せない文字があると項目の位置がずれるため、その場所を返す
+function getFullWidthError(records) {
+    let detailNumber = 0;
+    for (const record of records) {
+        const type = record.charAt(0);
+        if (type === '2') detailNumber++;
+        
+        const found = record.match(/[^\x00-\x7F\uFF61-\uFF9F]+/u);
+        if (found) {
+            const place = { '1': 'ヘッダー', '2': `${detailNumber}件目の明細`, '8': 'トレーラ' }[type] || 'エンドレコード';
+            return `${place}に全角文字など使用できない文字「${found[0]}」があります。項目の位置がずれて金額などが正しく扱えないため、半角文字に直してください。`;
+        }
     }
     return null;
 }

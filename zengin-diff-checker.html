@@ -734,12 +734,17 @@
             
             const reader = new FileReader();
             reader.onload = function(e) {
-                const data = parseZenginData(readZenginRecords(e.target.result));
-                const error = getZenginLoadError(data);
-                originalData = error ? null : data;
-                displayFileInfo('original', file.name, data);
+                const { records } = readZenginRecords(e.target.result);
+                const error = getZenginLoadError(records);
+                originalData = error ? null : parseZenginData({ records });
                 checkCompareReady();
-                if (error) alert(`${file.name}: ${error}`);
+                
+                if (error) {
+                    clearFileInfo('original');
+                    alert(`${file.name}: ${error}`);
+                } else {
+                    displayFileInfo('original', file.name, originalData);
+                }
             };
             reader.readAsArrayBuffer(file);
         });
@@ -751,12 +756,17 @@
             
             const reader = new FileReader();
             reader.onload = function(e) {
-                const data = parseZenginData(readZenginRecords(e.target.result));
-                const error = getZenginLoadError(data);
-                modifiedData = error ? null : data;
-                displayFileInfo('modified', file.name, data);
+                const { records } = readZenginRecords(e.target.result);
+                const error = getZenginLoadError(records);
+                modifiedData = error ? null : parseZenginData({ records });
                 checkCompareReady();
-                if (error) alert(`${file.name}: ${error}`);
+                
+                if (error) {
+                    clearFileInfo('modified');
+                    alert(`${file.name}: ${error}`);
+                } else {
+                    displayFileInfo('modified', file.name, modifiedData);
+                }
             };
             reader.readAsArrayBuffer(file);
         });
@@ -842,6 +852,13 @@
                 totalAmount: line.substring(7, 19),
                 dummy: line.substring(19, 120)
             };
+        }
+        
+        // ファイル情報を消し、修正した同じファイルを選び直せるようにする
+        function clearFileInfo(type) {
+            document.getElementById(`${type}Card`).classList.remove('has-file');
+            document.getElementById(`${type}Info`).classList.remove('show');
+            document.getElementById(`${type}File`).value = '';
         }
         
         // ファイル情報表示

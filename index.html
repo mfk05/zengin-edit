@@ -588,11 +588,18 @@
             
             const reader = new FileReader();
             reader.onload = function(e) {
-                parseZenginData(readZenginRecords(e.target.result));
+                const { records, hasLineBreaks } = readZenginRecords(e.target.result);
+                const error = getZenginLoadError(records);
+                
+                // エラー時は誤った内容を表示しないよう、データなしの状態にする
+                parseZenginData({ records: error ? [] : records, hasLineBreaks });
                 hideLoading();
                 
-                const error = getZenginLoadError(zenginData);
-                if (error) alert(error);
+                if (error) {
+                    // 修正した同じファイルを選び直せるようにする
+                    document.getElementById('fileInput').value = '';
+                    alert(`${file.name}: ${error}`);
+                }
             };
             reader.readAsArrayBuffer(file);
         });
@@ -950,12 +957,19 @@
             
             // 全銀フォーマットで出力（改行の有無は読み込んだファイルに合わせる）
             const lineBreak = zenginData.hasLineBreaks ? '\r\n' : '';
-            const output = [
+            const outputRecords = [
                 formatHeaderRecord(zenginData.header),
                 ...zenginData.records.map(formatDataRecord),
                 formatTrailerRecord(zenginData.trailer),
                 '9' + ' '.repeat(119)
-            ].map(record => record + lineBreak).join('');
+            ];
+            
+            const fullWidthError = getFullWidthError(outputRecords);
+            if (fullWidthError) {
+                alert(`ダウンロードできません: ${fullWidthError}`);
+                return;
+            }
+            const output = outputRecords.map(record => record + lineBreak).join('');
             
             // Shift-JISに変換してダウンロード
             downloadAsShiftJIS(output, 'zengin_edited.txt');
