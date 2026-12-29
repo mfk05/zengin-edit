@@ -640,7 +640,7 @@
             <div class="file-upload-card" id="originalCard">
                 <h3>📁 修正前（オリジナル）</h3>
                 <div class="file-input-wrapper">
-                    <input type="file" id="originalFile" accept=".txt">
+                    <input type="file" id="originalFile">
                     <label for="originalFile" class="file-input-label original">ファイルを選択</label>
                 </div>
                 <div class="file-info" id="originalInfo">
@@ -654,7 +654,7 @@
             <div class="file-upload-card" id="modifiedCard">
                 <h3>✏️ 修正後</h3>
                 <div class="file-input-wrapper">
-                    <input type="file" id="modifiedFile" accept=".txt">
+                    <input type="file" id="modifiedFile">
                     <label for="modifiedFile" class="file-input-label modified">ファイルを選択</label>
                 </div>
                 <div class="file-info" id="modifiedInfo">
@@ -713,13 +713,11 @@
         </div>
     </div>
 
+    <script src="zengin-file.js"></script>
     <script>
         let originalData = null;
         let modifiedData = null;
         let diffResults = null;
-        
-        // Shift-JISデコーダー
-        const sjisDecoder = new TextDecoder('shift-jis');
         
         // 預金種目マスタ
         const depositTypes = {
@@ -736,13 +734,12 @@
             
             const reader = new FileReader();
             reader.onload = function(e) {
-                const arrayBuffer = e.target.result;
-                const uint8Array = new Uint8Array(arrayBuffer);
-                const text = sjisDecoder.decode(uint8Array);
-                
-                originalData = parseZenginData(text);
-                displayFileInfo('original', file.name, originalData);
+                const data = parseZenginData(readZenginRecords(e.target.result));
+                const error = getZenginLoadError(data);
+                originalData = error ? null : data;
+                displayFileInfo('original', file.name, data);
                 checkCompareReady();
+                if (error) alert(`${file.name}: ${error}`);
             };
             reader.readAsArrayBuffer(file);
         });
@@ -754,20 +751,18 @@
             
             const reader = new FileReader();
             reader.onload = function(e) {
-                const arrayBuffer = e.target.result;
-                const uint8Array = new Uint8Array(arrayBuffer);
-                const text = sjisDecoder.decode(uint8Array);
-                
-                modifiedData = parseZenginData(text);
-                displayFileInfo('modified', file.name, modifiedData);
+                const data = parseZenginData(readZenginRecords(e.target.result));
+                const error = getZenginLoadError(data);
+                modifiedData = error ? null : data;
+                displayFileInfo('modified', file.name, data);
                 checkCompareReady();
+                if (error) alert(`${file.name}: ${error}`);
             };
             reader.readAsArrayBuffer(file);
         });
         
         // 全銀データのパース
-        function parseZenginData(text) {
-            const lines = text.split(/\r\n|\n|\r/);
+        function parseZenginData({ records }) {
             const data = {
                 header: null,
                 records: [],
@@ -775,9 +770,7 @@
                 endRecord: null
             };
             
-            lines.forEach(line => {
-                if (!line || line.length === 0) return;
-                
+            records.forEach(line => {
                 const recordType = line.charAt(0);
                 
                 switch(recordType) {

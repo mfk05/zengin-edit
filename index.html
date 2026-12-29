@@ -456,7 +456,7 @@
         <div class="controls">
             <div>
                 <div class="file-input-wrapper">
-                    <input type="file" id="fileInput" accept=".txt">
+                    <input type="file" id="fileInput">
                     <label for="fileInput" class="file-input-label">ファイルを選択</label>
                 </div>
             </div>
@@ -492,7 +492,7 @@
         <div class="data-section">
             <div class="empty-state" id="emptyState">
                 <h2>データが読み込まれていません</h2>
-                <p>全銀データファイル（.txt）を選択してください</p>
+                <p>全銀データファイルを選択してください</p>
             </div>
             
             <div class="loading" id="loading">
@@ -540,6 +540,7 @@
         </div>
     </div>
 
+    <script src="zengin-file.js"></script>
     <script>
         let zenginData = {
             header: null,
@@ -578,10 +579,6 @@
             '9': 'その他'
         };
 
-        // Shift-JISエンコード/デコード用
-        const sjisDecoder = new TextDecoder('shift-jis');
-        const sjisEncoder = new TextEncoder();
-
         // ファイル読み込み
         document.getElementById('fileInput').addEventListener('change', function(e) {
             const file = e.target.files[0];
@@ -591,29 +588,26 @@
             
             const reader = new FileReader();
             reader.onload = function(e) {
-                const arrayBuffer = e.target.result;
-                const uint8Array = new Uint8Array(arrayBuffer);
-                const text = sjisDecoder.decode(uint8Array);
-                
-                parseZenginData(text);
+                parseZenginData(readZenginRecords(e.target.result));
                 hideLoading();
+                
+                const error = getZenginLoadError(zenginData);
+                if (error) alert(error);
             };
             reader.readAsArrayBuffer(file);
         });
 
         // 全銀データのパース
-        function parseZenginData(text) {
-            const lines = text.split(/\r\n|\n|\r/);
+        function parseZenginData({ records, hasLineBreaks }) {
             zenginData = {
                 header: null,
                 records: [],
                 trailer: null,
-                endRecord: null
+                endRecord: null,
+                hasLineBreaks: hasLineBreaks
             };
             
-            lines.forEach(line => {
-                if (!line || line.length === 0) return;
-                
+            records.forEach(line => {
                 const recordType = line.charAt(0);
                 
                 switch(recordType) {
@@ -954,22 +948,14 @@
             // トレーラレコード更新
             updateTrailerRecord();
             
-            // 全銀フォーマットで出力
-            let output = '';
-            
-            // ヘッダーレコード
-            output += formatHeaderRecord(zenginData.header) + '\r\n';
-            
-            // データレコード
-            zenginData.records.forEach(record => {
-                output += formatDataRecord(record) + '\r\n';
-            });
-            
-            // トレーラレコード
-            output += formatTrailerRecord(zenginData.trailer) + '\r\n';
-            
-            // エンドレコード
-            output += '9' + ' '.repeat(119) + '\r\n';
+            // 全銀フォーマットで出力（改行の有無は読み込んだファイルに合わせる）
+            const lineBreak = zenginData.hasLineBreaks ? '\r\n' : '';
+            const output = [
+                formatHeaderRecord(zenginData.header),
+                ...zenginData.records.map(formatDataRecord),
+                formatTrailerRecord(zenginData.trailer),
+                '9' + ' '.repeat(119)
+            ].map(record => record + lineBreak).join('');
             
             // Shift-JISに変換してダウンロード
             downloadAsShiftJIS(output, 'zengin_edited.txt');
@@ -1052,44 +1038,21 @@
 
         // Shift-JISでダウンロード
         function downloadAsShiftJIS(text, filename) {
-            // Shift-JISエンコード用のライブラリが必要
-            // ここでは簡易的にBlobでテキストファイルとして出力
-            // 実際のShift-JIS変換にはencoding.jsなどのライブラリを使用
+            let sjisBytes;
+            try {
+                sjisBytes = encodeShiftJIS(text);
+            } catch (e) {
+                alert(`ダウンロードできません: ${e.message}`);
+                return;
+            }
             
-            fetch('https://cdn.jsdelivr.net/npm/encoding-japanese@2.0.0/encoding.min.js')
-                .then(() => {
-                    // encoding.jsがロードされた場合
-                    const unicodeArray = [];
-                    for (let i = 0; i < text.length; i++) {
-                        unicodeArray.push(text.charCodeAt(i));
-                    }
-                    
-                    // Shift-JISに変換
-                    const sjisArray = Encoding.convert(unicodeArray, {
-                        to: 'SJIS',
-                        from: 'UNICODE'
-                    });
-                    
-                    const uint8Array = new Uint8Array(sjisArray);
-                    const blob = new Blob([uint8Array], { type: 'text/plain;charset=Shift_JIS' });
-                    
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = filename;
-                    a.click();
-                    URL.revokeObjectURL(url);
-                })
-                .catch(() => {
-                    // encoding.jsが使えない場合は通常のテキストとして出力
-                    const blob = new Blob([text], { type: 'text/plain;charset=Shift_JIS' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = filename;
-                    a.click();
-                    URL.revokeObjectURL(url);
-                });
+            const blob = new Blob([sjisBytes], { type: 'text/plain;charset=Shift_JIS' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
         }
 
         // ローディング表示
@@ -1101,11 +1064,6 @@
         function hideLoading() {
             document.getElementById('loading').classList.remove('active');
         }
-        
-        // encoding.jsを動的に読み込み
-        const script = document.createElement('script');
-        script.src = 'https://cdn.jsdelivr.net/npm/encoding-japanese@2.0.0/encoding.min.js';
-        document.head.appendChild(script);
     </script>
 </body>
 </html>
